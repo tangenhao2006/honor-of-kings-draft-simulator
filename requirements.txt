@@ -1,0 +1,5 @@
+# Testing and code checking
+python-ta
+
+# Graphics
+pygame>=2.5.0
