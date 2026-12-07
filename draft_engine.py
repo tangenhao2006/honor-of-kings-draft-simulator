@@ -338,8 +338,8 @@ class DraftBot:
     # --- Minimax Subsystem (Encapsulated to resolve local variable & argument limits) ---
 
     def get_minimax_move(self, state: DraftState, graph: HeroGraph, depth: int) -> str | None:
-        """Start the minimax search to find the optimal bot move."""
-        _, best_hero = self._max_value(state, graph, depth, (-math.inf, math.inf))
+        """Start the minimax search to find a move for the active side."""
+        _, best_hero = self._minimax(state, graph, depth, (-math.inf, math.inf))
         return best_hero
 
     def _get_minimax_candidates(self, state: DraftState, graph: HeroGraph,
@@ -359,57 +359,34 @@ class DraftBot:
         valid = [h for h in available if self._can_fit_in_team(h, own_team, graph)]
         return valid[:5] if valid else available[:5]
 
-    def _max_value(self, state: DraftState, graph: HeroGraph, depth: int,
-                   bounds: tuple[float, float]) -> tuple[float, str | None]:
-        """Evaluate the board to maximize the bot's position."""
+    def _minimax(self, state: DraftState, graph: HeroGraph, depth: int,
+                 bounds: tuple[float, float]) -> tuple[float, str | None]:
+        """Search the scheduled side's picks, scoring from the bot's perspective."""
         if depth == 0 or state.is_draft_complete:
             return self._evaluate_board(state, graph), None
 
-        candidates = self._get_minimax_candidates(state, graph, True)
+        # Consecutive picks by the same side use the same objective.
+        is_maximizing = state.is_bot_turn()
+        candidates = self._get_minimax_candidates(state, graph, is_maximizing)
         if not candidates:
             return 0.0, None
 
         alpha, beta = bounds
-        best_score = -math.inf
+        best_score = -math.inf if is_maximizing else math.inf
         best_hero = candidates[0]
 
         for hero in candidates:
             child = state.copy()
             child.pick_hero(hero)
-            score, _ = self._min_value(child, graph, depth - 1, (alpha, beta))
-
-            if score > best_score:
+            score, _ = self._minimax(child, graph, depth - 1, (alpha, beta))
+            if (is_maximizing and score > best_score
+                    or not is_maximizing and score < best_score):
                 best_score = score
                 best_hero = hero
-            alpha = max(alpha, best_score)
-            if beta <= alpha:
-                break
-
-        return best_score, best_hero
-
-    def _min_value(self, state: DraftState, graph: HeroGraph, depth: int,
-                   bounds: tuple[float, float]) -> tuple[float, str | None]:
-        """Evaluate the board to minimize the opponent's position."""
-        if depth == 0 or state.is_draft_complete:
-            return self._evaluate_board(state, graph), None
-
-        candidates = self._get_minimax_candidates(state, graph, False)
-        if not candidates:
-            return 0.0, None
-
-        alpha, beta = bounds
-        best_score = math.inf
-        best_hero = candidates[0]
-
-        for hero in candidates:
-            child = state.copy()
-            child.pick_hero(hero)
-            score, _ = self._max_value(child, graph, depth - 1, (alpha, beta))
-
-            if score < best_score:
-                best_score = score
-                best_hero = hero
-            beta = min(beta, best_score)
+            if is_maximizing:
+                alpha = max(alpha, best_score)
+            else:
+                beta = min(beta, best_score)
             if beta <= alpha:
                 break
 
